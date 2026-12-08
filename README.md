@@ -1,10 +1,8 @@
-# JARVIS Fraud Detection — Complete Updated Project
+# JARVIS Fraud Detection 
 
 This is your **real project** with all recent upgrades applied directly —
 not a patch, not instructions. Replace your existing folder with this one
 entirely (or copy `backend/` and `frontend/` over your current copies).
-
-## What's new in this version
 
 ### 1. Tuned, calibrated model (from your model_comparison.py run)
 - `backend/models/fraud_model.json` is now the tuned XGBoost model
