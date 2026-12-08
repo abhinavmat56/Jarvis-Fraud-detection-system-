@@ -1,0 +1,11 @@
+{
+  "features": [
+    "transaction_amount",
+    "transaction_hour",
+    "day_of_week",
+    "ratio_to_median_purchase_price",
+    "repeat_retailer",
+    "online_order"
+  ],
+  "threshold": 0.5
+}

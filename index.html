@@ -1,0 +1,1368 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>JARVIS // Fraud Detection System</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@500;700;900&family=Share+Tech+Mono&display=swap" rel="stylesheet">
+<script src="https://cdn.plaid.com/link/v2/stable/link-initialize.js"></script>
+<style>
+  :root{
+    --bg:#050a0c;
+    --panel:#081215;
+    --cyan:#4fe3e0;
+    --cyan-dim:#1c5a5a;
+    --cyan-glow: rgba(79,227,224,0.55);
+    --amber:#ffb547;
+    --red:#ff4e4e;
+    --text:#cdeeee;
+    --text-dim:#5f8a8a;
+  }
+  *{box-sizing:border-box;}
+  html,body{margin:0;height:100%;}
+  body{
+    background:
+      radial-gradient(circle at 50% 40%, rgba(24,60,60,0.35), transparent 60%),
+      var(--bg);
+    color:var(--text);
+    font-family:'Share Tech Mono', monospace;
+    min-height:100vh;
+    overflow-x:hidden;
+    padding:28px 32px 60px;
+  }
+  h1,h2,h3{font-family:'Orbitron',sans-serif; margin:0; letter-spacing:0.08em;}
+
+  /* subtle scanline overlay */
+  body::before{
+    content:"";
+    position:fixed; inset:0; pointer-events:none; z-index:9999;
+    background:repeating-linear-gradient(0deg, rgba(79,227,224,0.02) 0px, rgba(79,227,224,0.02) 1px, transparent 1px, transparent 3px);
+  }
+
+  /* ---------- Header ---------- */
+  .topbar{
+    display:flex; justify-content:space-between; align-items:center;
+    border-bottom:1px solid var(--cyan-dim); padding-bottom:14px; margin-bottom:26px;
+  }
+  .brand{display:flex; align-items:center; gap:14px;}
+  .brand-ring{
+    width:38px;height:38px;border-radius:50%;
+    border:2px solid var(--cyan); position:relative;
+    box-shadow:0 0 14px var(--cyan-glow);
+    animation:spin 6s linear infinite;
+  }
+  .brand-ring::after{
+    content:""; position:absolute; inset:6px; border-radius:50%;
+    border:1px dashed var(--cyan-dim);
+  }
+  @keyframes spin{ to{ transform:rotate(360deg);} }
+  .brand-title{font-size:22px; font-weight:900; color:var(--cyan); text-shadow:0 0 12px var(--cyan-glow);}
+  .brand-sub{font-size:11px; color:var(--text-dim); letter-spacing:0.15em; margin-top:2px;}
+  .status-pill{
+    font-size:11px; letter-spacing:0.1em; padding:6px 14px; border:1px solid var(--cyan-dim);
+    border-radius:20px; color:var(--cyan); display:flex; align-items:center; gap:8px;
+  }
+  .status-dot{width:7px;height:7px;border-radius:50%;background:var(--cyan); box-shadow:0 0 8px var(--cyan); animation:pulse 1.6s ease-in-out infinite;}
+  @keyframes pulse{ 0%,100%{opacity:1;} 50%{opacity:0.35;} }
+
+  /* ---------- Layout ---------- */
+  .grid{
+    display:grid;
+    grid-template-columns: 1fr 380px;
+    gap:24px;
+    align-items:start;
+  }
+  @media(max-width:980px){ .grid{grid-template-columns:1fr;} }
+
+  .panel{
+    background:linear-gradient(180deg, rgba(79,227,224,0.04), transparent);
+    border:1px solid var(--cyan-dim);
+    border-radius:6px;
+    padding:20px 22px;
+    position:relative;
+  }
+  .panel::before, .panel::after{
+    content:""; position:absolute; width:10px; height:10px; border:1px solid var(--cyan);
+    opacity:0.6;
+  }
+  .panel::before{top:-1px; left:-1px; border-right:none; border-bottom:none;}
+  .panel::after{bottom:-1px; right:-1px; border-left:none; border-top:none;}
+  .panel-label{font-size:11px; letter-spacing:0.15em; color:var(--text-dim); margin-bottom:14px;}
+
+  /* ---------- HUD Ring (central gauge) ---------- */
+  .hud-wrap{ display:flex; flex-direction:column; align-items:center; padding:10px 0 6px;}
+  .hud-ring-container{ position:relative; width:280px; height:280px; }
+  .hud-ring-container svg{ width:100%; height:100%; transform:rotate(-90deg);}
+  .hud-center{
+    position:absolute; inset:0; display:flex; flex-direction:column;
+    align-items:center; justify-content:center;
+  }
+  .hud-pct{font-family:'Orbitron'; font-size:40px; font-weight:900; color:var(--cyan); text-shadow:0 0 18px var(--cyan-glow);}
+  .hud-caption{font-size:11px; letter-spacing:0.15em; color:var(--text-dim); margin-top:4px;}
+  .risk-badge{
+    margin-top:14px; padding:6px 18px; border-radius:20px; font-size:12px; letter-spacing:0.12em;
+    border:1px solid currentColor;
+  }
+  .risk-low{color:#4fe38a;} .risk-medium{color:var(--amber);} .risk-high{color:#ff8a4e;} .risk-critical{color:var(--red);}
+
+  /* ---------- Form ---------- */
+  .field{ margin-bottom:14px; }
+  .field label{ display:block; font-size:11px; color:var(--text-dim); letter-spacing:0.08em; margin-bottom:5px;}
+  .field input, .field select{
+    width:100%; background:rgba(79,227,224,0.05); border:1px solid var(--cyan-dim);
+    color:var(--text); font-family:'Share Tech Mono'; padding:8px 10px; border-radius:3px; font-size:13px;
+  }
+  .field input:focus, .field select:focus{ outline:none; border-color:var(--cyan); box-shadow:0 0 8px var(--cyan-glow); }
+  .row2{ display:grid; grid-template-columns:1fr 1fr; gap:12px; }
+
+  button{
+    font-family:'Orbitron'; letter-spacing:0.1em; font-size:12px; font-weight:700;
+    background:transparent; color:var(--cyan); border:1px solid var(--cyan);
+    padding:11px 20px; border-radius:3px; cursor:pointer; width:100%;
+    transition:all 0.15s ease;
+  }
+  button:hover{ background:var(--cyan); color:#04100f; box-shadow:0 0 20px var(--cyan-glow); }
+  button:disabled{ opacity:0.4; cursor:not-allowed; }
+
+  .upload-zone{
+    border:1px dashed var(--cyan-dim); border-radius:6px; padding:22px; text-align:center;
+    cursor:pointer; transition:all .15s;
+  }
+  .upload-zone:hover{ border-color:var(--cyan); background:rgba(79,227,224,0.04); }
+  .upload-zone input{ display:none; }
+
+  /* ---------- Factor bars ---------- */
+  .factor{ margin-bottom:12px; }
+  .factor-top{ display:flex; justify-content:space-between; font-size:12px; margin-bottom:5px;}
+  .factor-name{ color:var(--text); }
+  .factor-val{ color:var(--text-dim); }
+  .factor-track{ height:6px; background:rgba(255,255,255,0.06); border-radius:3px; overflow:hidden; position:relative;}
+  .factor-fill{ height:100%; border-radius:3px; transition:width 0.6s ease; }
+  .fill-up{ background:linear-gradient(90deg, var(--red), #ff8a4e); }
+  .fill-down{ background:linear-gradient(90deg, var(--cyan-dim), var(--cyan)); }
+
+  .empty-state{ color:var(--text-dim); font-size:12px; text-align:center; padding:30px 10px; line-height:1.8;}
+
+  /* ---------- Batch table ---------- */
+  .batch-summary{ display:flex; gap:16px; margin-bottom:16px; flex-wrap:wrap;}
+  .stat-box{ flex:1; min-width:110px; border:1px solid var(--cyan-dim); border-radius:4px; padding:12px 14px;}
+  .stat-num{ font-family:'Orbitron'; font-size:22px; color:var(--cyan); }
+  .stat-label{ font-size:10px; color:var(--text-dim); letter-spacing:0.1em; margin-top:2px;}
+
+  table{ width:100%; border-collapse:collapse; font-size:12px; }
+  th{ text-align:left; color:var(--text-dim); font-weight:400; letter-spacing:0.08em; padding:8px 10px; border-bottom:1px solid var(--cyan-dim); font-size:10px;}
+  td{ padding:8px 10px; border-bottom:1px solid rgba(79,227,224,0.08); }
+  tr.flagged td:first-child{ box-shadow:inset 3px 0 0 var(--red); }
+  .tag{ font-size:10px; padding:2px 8px; border-radius:10px; border:1px solid currentColor; }
+
+  .tabs{ display:flex; gap:8px; margin-bottom:18px; }
+  .tab{
+    font-family:'Orbitron'; font-size:11px; letter-spacing:0.1em; padding:8px 16px;
+    border:1px solid var(--cyan-dim); border-radius:3px; cursor:pointer; color:var(--text-dim);
+  }
+  .tab.active{ color:var(--cyan); border-color:var(--cyan); box-shadow:0 0 10px var(--cyan-glow); }
+
+  .hidden{ display:none !important; }
+  .conn-error{ color:var(--red); font-size:11px; margin-top:10px; text-align:center; }
+
+  /* ---------- Fraud alert flash ---------- */
+  .fraud-alert-overlay{
+    position:fixed; top:0; left:0; right:0; bottom:0; z-index:9998;
+    background:radial-gradient(circle, rgba(255,78,78,0.25), rgba(255,78,78,0.05) 70%);
+    pointer-events:none; opacity:0; transition:opacity 0.15s ease;
+  }
+  .fraud-alert-overlay.active{ animation:fraudPulse 1.1s ease-in-out; }
+  @keyframes fraudPulse{
+    0%   { opacity:0; }
+    15%  { opacity:1; }
+    50%  { opacity:0.4; }
+    70%  { opacity:0.85; }
+    100% { opacity:0; }
+  }
+  body.fraud-flash{ animation:bodyFlash 1.1s ease-in-out; }
+  @keyframes bodyFlash{
+    0%, 100% { background-color: var(--bg); }
+    20%      { background-color: #2a0808; }
+    50%      { background-color: #1a0505; }
+  }
+
+  /* ---------- Boot sequence ---------- */
+  .boot-screen{
+    position:fixed; top:0; left:0; right:0; bottom:0; z-index:99999; background:var(--bg);
+    display:flex; align-items:center; justify-content:center;
+    transition:opacity 0.6s ease, visibility 0.6s ease;
+  }
+  .boot-screen.fade-out{ opacity:0; visibility:hidden; pointer-events:none; }
+  .boot-inner{ display:flex; flex-direction:column; align-items:center; gap:24px; }
+  .boot-ring-wrap{ position:relative; width:220px; height:220px; }
+  .boot-ring{ width:100%; height:100%; transform:rotate(-90deg); }
+  #boot-ring-progress{ transition:stroke-dashoffset 0.3s linear; filter:drop-shadow(0 0 10px var(--cyan-glow)); }
+  .boot-pct{
+    position:absolute; inset:0; display:flex; align-items:center; justify-content:center;
+    font-family:'Orbitron'; font-size:32px; font-weight:900; color:var(--cyan);
+    text-shadow:0 0 16px var(--cyan-glow);
+  }
+  .boot-log{
+    width:340px; min-height:130px; font-size:12px; color:var(--text-dim); line-height:1.9;
+    text-align:left;
+  }
+  .boot-log .line{ opacity:0; animation:bootLineIn 0.4s ease forwards; }
+  .boot-log .line.ok{ color:var(--cyan); }
+  @keyframes bootLineIn{ from{opacity:0; transform:translateX(-6px);} to{opacity:1; transform:translateX(0);} }
+  .boot-skip{
+    font-size:10px; letter-spacing:0.12em; color:var(--text-dim); cursor:pointer; opacity:0.6;
+  }
+  .boot-skip:hover{ color:var(--cyan); opacity:1; }
+
+  /* ---------- Voice controls ---------- */
+  .voice-controls{ display:flex; align-items:center; gap:10px; }
+  .mic-btn{
+    width:38px; height:38px; border-radius:50%; border:1px solid var(--cyan-dim);
+    background:rgba(79,227,224,0.05); color:var(--text-dim); display:flex; align-items:center;
+    justify-content:center; cursor:pointer; font-size:15px; padding:0; transition:all .2s;
+  }
+  .mic-btn:hover{ background:rgba(79,227,224,0.1); }
+  .mic-btn.listening{
+    color:var(--cyan); border-color:var(--cyan); box-shadow:0 0 14px var(--cyan-glow);
+    animation:pulse 1s ease-in-out infinite;
+  }
+  .mic-btn.muted{ color:var(--text-dim); opacity:0.5; }
+  .voice-caption{ font-size:10px; color:var(--text-dim); letter-spacing:0.1em; min-width:150px; text-align:right;}
+  .voice-caption.active{ color:var(--cyan); }
+
+  /* ---------- Live monitor ---------- */
+  .live-toggle-row{ display:flex; gap:12px; align-items:center; margin-bottom:16px;}
+  .live-toggle-row button{ width:auto; flex:1; }
+  .live-feed{ max-height:520px; overflow-y:auto; display:flex; flex-direction:column; gap:8px; }
+  .feed-item{
+    border:1px solid var(--cyan-dim); border-radius:4px; padding:10px 12px;
+    display:flex; justify-content:space-between; align-items:center; font-size:12px;
+    animation:slideIn 0.3s ease;
+  }
+  .feed-item.flagged{ border-color:var(--red); box-shadow:0 0 10px rgba(255,78,78,0.25); }
+  @keyframes slideIn{ from{opacity:0; transform:translateY(-8px);} to{opacity:1; transform:translateY(0);} }
+  .feed-left{ display:flex; flex-direction:column; gap:2px; }
+  .feed-id{ color:var(--text); }
+  .feed-meta{ color:var(--text-dim); font-size:10px; }
+  .feed-prob{ font-family:'Orbitron'; font-size:15px; }
+  .live-stat-row{ display:flex; gap:16px; margin-bottom:16px; }
+  .live-dot{ width:8px; height:8px; border-radius:50%; background:var(--text-dim); }
+  .live-dot.on{ background:var(--red); box-shadow:0 0 8px var(--red); animation:pulse 1s ease-in-out infinite; }
+
+  /* ---------- Feed source toggle + Plaid connect ---------- */
+  .source-toggle{ display:flex; gap:8px; margin-bottom:14px; }
+  .source-btn{
+    flex:1; text-align:center; font-family:'Orbitron'; font-size:11px; letter-spacing:0.08em;
+    padding:9px 10px; border:1px solid var(--cyan-dim); border-radius:3px; cursor:pointer; color:var(--text-dim);
+  }
+  .source-btn.active{ color:var(--cyan); border-color:var(--cyan); box-shadow:0 0 10px var(--cyan-glow); }
+  .plaid-connect-box{
+    border:1px dashed var(--cyan-dim); border-radius:6px; padding:16px; margin-bottom:16px;
+  }
+
+  /* ---------- Voice settings panel ---------- */
+  .voice-settings-toggle{
+    width:38px; height:38px; border-radius:50%; border:1px solid var(--cyan-dim);
+    background:rgba(79,227,224,0.05); color:var(--text-dim); display:flex; align-items:center;
+    justify-content:center; cursor:pointer; font-size:14px; padding:0; transition:all .2s;
+  }
+  .voice-settings-toggle:hover{ background:rgba(79,227,224,0.1); color:var(--cyan); }
+  .voice-panel{
+    position:fixed; top:80px; right:32px; width:300px; z-index:1000;
+    background:var(--bg); border:1px solid var(--cyan); border-radius:6px; padding:18px 20px;
+    box-shadow:0 0 30px rgba(0,0,0,0.6), 0 0 14px var(--cyan-glow);
+  }
+  .voice-panel .field{ margin-bottom:14px; }
+  .voice-panel select{
+    width:100%; background:rgba(79,227,224,0.05); border:1px solid var(--cyan-dim);
+    color:var(--text); font-family:'Share Tech Mono'; padding:8px 10px; border-radius:3px; font-size:12px;
+  }
+  .slider-row{ display:flex; align-items:center; gap:10px; }
+  .slider-row input[type=range]{ flex:1; accent-color:var(--cyan); }
+  .slider-val{ font-size:11px; color:var(--cyan); width:32px; text-align:right; }
+  .voice-panel button{ margin-top:4px; }
+</style>
+</head>
+<body>
+
+<div id="fraud-alert-overlay" class="fraud-alert-overlay"></div>
+
+<!-- ============ BOOT SEQUENCE ============ -->
+<div id="boot-screen" class="boot-screen">
+  <div class="boot-inner">
+    <div class="boot-ring-wrap">
+      <svg class="boot-ring" viewBox="0 0 200 200">
+        <circle cx="100" cy="100" r="90" fill="none" stroke="rgba(79,227,224,0.15)" stroke-width="2"/>
+        <circle id="boot-ring-progress" cx="100" cy="100" r="90" fill="none" stroke="var(--cyan)" stroke-width="2"
+                stroke-dasharray="565" stroke-dashoffset="565" stroke-linecap="round"/>
+        <circle cx="100" cy="100" r="70" fill="none" stroke="rgba(79,227,224,0.25)" stroke-width="1" stroke-dasharray="4 6"/>
+      </svg>
+      <div class="boot-pct" id="boot-pct">0%</div>
+    </div>
+    <div class="boot-log" id="boot-log"></div>
+    <div class="boot-skip" onclick="skipBoot()">CLICK TO SKIP ▸</div>
+  </div>
+</div>
+
+
+<div class="topbar">
+  <div class="brand">
+    <div class="brand-ring"></div>
+    <div>
+      <div class="brand-title">J.A.R.V.I.S.</div>
+      <div class="brand-sub">FRAUD DETECTION &amp; RISK ANALYSIS SYSTEM</div>
+    </div>
+  </div>
+  <div class="voice-controls">
+    <div class="voice-caption" id="voice-caption">SAY "JARVIS" TO ACTIVATE</div>
+    <button class="mic-btn" id="mic-btn" onclick="toggleListening()" title="Toggle voice commands">🎙</button>
+    <button class="mic-btn" id="mute-btn" onclick="toggleMute()" title="Mute JARVIS voice">🔊</button>
+    <button class="voice-settings-toggle" id="voice-settings-toggle" onclick="toggleVoicePanel()" title="Voice settings">⚙</button>
+  </div>
+  <div class="status-pill"><span class="status-dot"></span> <span id="api-status">CONNECTING…</span></div>
+</div>
+
+<!-- ============ VOICE SETTINGS PANEL ============ -->
+<div id="voice-panel" class="voice-panel hidden">
+  <div class="panel-label">// VOICE CONFIGURATION</div>
+  <div class="field">
+    <label>SYSTEM VOICE</label>
+    <select id="voice-select"></select>
+  </div>
+  <div class="field">
+    <label>SPEED — <span class="slider-val" id="rate-val">1.0</span></label>
+    <div class="slider-row">
+      <input type="range" id="rate-slider" min="0.6" max="1.6" step="0.05" value="1.02">
+    </div>
+  </div>
+  <div class="field">
+    <label>PITCH — <span class="slider-val" id="pitch-val">0.85</span></label>
+    <div class="slider-row">
+      <input type="range" id="pitch-slider" min="0.3" max="1.5" step="0.05" value="0.85">
+    </div>
+  </div>
+  <button onclick="speak('Systems calibrated. Voice profile updated.')">▸ TEST VOICE</button>
+</div>
+
+<div class="tabs">
+  <div class="tab active" data-tab="single">SINGLE SCAN</div>
+  <div class="tab" data-tab="batch">BATCH UPLOAD</div>
+  <div class="tab" data-tab="live">LIVE MONITOR</div>
+  <div class="tab" data-tab="history">HISTORY</div>
+  <div class="tab" data-tab="review">REVIEW QUEUE</div>
+</div>
+
+<!-- ============ SINGLE TRANSACTION VIEW ============ -->
+<div id="tab-single" class="grid">
+  <div class="panel">
+    <div class="panel-label">// TRANSACTION PARAMETERS</div>
+    <div class="row2">
+      <div class="field"><label>TRANSACTION AMOUNT (£)</label><input type="number" id="f_amount" value="85" step="1"></div>
+      <div class="field"><label>RATIO TO MEDIAN PURCHASE</label><input type="number" id="f_ratio" value="1.2" step="0.1"></div>
+    </div>
+    <div class="row2">
+      <div class="field"><label>HOUR OF DAY (0-23)</label><input type="number" id="f_hour" value="14" min="0" max="23"></div>
+      <div class="field"><label>DAY OF WEEK</label>
+        <select id="f_day">
+          <option value="0">MONDAY</option><option value="1">TUESDAY</option>
+          <option value="2" selected>WEDNESDAY</option><option value="3">THURSDAY</option>
+          <option value="4">FRIDAY</option><option value="5">SATURDAY</option><option value="6">SUNDAY</option>
+        </select>
+      </div>
+    </div>
+    <div class="row2">
+      <div class="field"><label>REPEAT RETAILER</label>
+        <select id="f_repeat"><option value="1">YES</option><option value="0">NO</option></select>
+      </div>
+      <div class="field"><label>ONLINE ORDER</label>
+        <select id="f_online"><option value="1">YES</option><option value="0">NO</option></select>
+      </div>
+    </div>
+    <button id="scan-btn" onclick="scanTransaction(true)">▸ RUN FRAUD SCAN</button>
+    <div style="font-size:10px; color:var(--text-dim); text-align:center; margin-top:8px; letter-spacing:0.08em;">
+      AUTO-SCAN ACTIVE — updates as you change values
+    </div>
+    <div id="single-error" class="conn-error hidden"></div>
+  </div>
+
+  <div class="panel">
+    <div class="panel-label">// RISK ASSESSMENT</div>
+    <div class="hud-wrap">
+      <div class="hud-ring-container">
+        <svg viewBox="0 0 200 200">
+          <circle cx="100" cy="100" r="88" fill="none" stroke="rgba(79,227,224,0.1)" stroke-width="10"/>
+          <circle id="ring-fill" cx="100" cy="100" r="88" fill="none" stroke="var(--cyan)" stroke-width="10"
+                  stroke-linecap="round" stroke-dasharray="553" stroke-dashoffset="553"
+                  style="transition: stroke-dashoffset 0.9s ease, stroke 0.4s ease; filter:drop-shadow(0 0 8px var(--cyan-glow));"/>
+        </svg>
+        <div class="hud-center">
+          <div class="hud-pct" id="hud-pct">--</div>
+          <div class="hud-caption">FRAUD PROBABILITY</div>
+          <div class="risk-badge" id="risk-badge">AWAITING SCAN</div>
+        </div>
+      </div>
+    </div>
+
+    <div style="margin-top:20px;">
+      <div class="panel-label">// TOP CONTRIBUTING FACTORS</div>
+      <div id="factors-container">
+        <div class="empty-state">Run a scan to see which<br>factors drove this decision</div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ============ BATCH VIEW ============ -->
+<div id="tab-batch" class="grid hidden">
+  <div class="panel">
+    <div class="panel-label">// UPLOAD TRANSACTION LOG (.csv)</div>
+    <label class="upload-zone" id="upload-zone">
+      <input type="file" id="csv-input" accept=".csv" onchange="handleUpload(event)">
+      <div style="color:var(--cyan); font-family:'Orbitron'; font-size:13px;">⤒ DROP CSV OR CLICK TO SELECT</div>
+      <div style="font-size:11px; color:var(--text-dim); margin-top:8px;">
+        Required columns: transaction_amount, transaction_hour, day_of_week,<br>
+        ratio_to_median_purchase_price, repeat_retailer, online_order
+      </div>
+    </label>
+    <div id="batch-error" class="conn-error hidden"></div>
+  </div>
+
+  <div class="panel">
+    <div class="panel-label">// BATCH SUMMARY</div>
+    <div id="batch-summary-container">
+      <div class="empty-state">Upload a CSV to see<br>fleet-wide fraud statistics</div>
+    </div>
+  </div>
+</div>
+
+<div id="batch-table-panel" class="panel hidden" style="margin-top:24px;">
+  <div class="panel-label">// TRANSACTION LOG</div>
+  <div style="max-height:400px; overflow-y:auto;">
+    <table>
+      <thead>
+        <tr><th>ID</th><th>AMOUNT</th><th>HOUR</th><th>RISK</th><th>PROBABILITY</th></tr>
+      </thead>
+      <tbody id="batch-table-body"></tbody>
+    </table>
+  </div>
+</div>
+
+<!-- ============ LIVE MONITOR VIEW ============ -->
+<div id="tab-live" class="grid hidden">
+  <div class="panel">
+    <div class="panel-label" id="live-panel-label">// SIMULATED REAL-TIME TRANSACTION FEED</div>
+
+    <div class="source-toggle">
+      <div class="source-btn active" id="source-sim-btn" onclick="setFeedSource('simulated')">SIMULATED FEED</div>
+      <div class="source-btn" id="source-plaid-btn" onclick="setFeedSource('plaid')">REAL BANK (PLAID)</div>
+    </div>
+
+    <div id="plaid-connect-box" class="plaid-connect-box hidden">
+      <div id="plaid-not-configured" class="hidden" style="font-size:12px; color:var(--text-dim); line-height:1.7;">
+        ⚠ Plaid isn't configured on the backend yet.<br>
+        Add <strong style="color:var(--text);">PLAID_CLIENT_ID</strong> and <strong style="color:var(--text);">PLAID_SECRET</strong>
+        to <span style="color:var(--cyan);">backend/.env</span> (free Sandbox keys from
+        <span style="color:var(--cyan);">dashboard.plaid.com</span>), then restart the server.
+      </div>
+      <div id="plaid-connect-ready" class="hidden">
+        <button id="plaid-connect-btn" onclick="launchPlaidLink()">🏦 CONNECT BANK ACCOUNT</button>
+        <div style="font-size:10px; color:var(--text-dim); text-align:center; margin-top:8px;">
+          Sandbox test login — username: <strong style="color:var(--text);">user_good</strong>,
+          password: <strong style="color:var(--text);">pass_good</strong>
+        </div>
+      </div>
+      <div id="plaid-connected-status" class="hidden" style="font-size:12px; color:#4fe38a; text-align:center;">
+        ✓ Bank connected — polling for new transactions every 5s
+      </div>
+    </div>
+
+    <div class="live-toggle-row">
+      <button id="live-toggle-btn" onclick="toggleLiveMonitor()">▸ START MONITORING</button>
+    </div>
+    <div class="live-stat-row">
+      <div class="stat-box"><div class="stat-num" id="live-total">0</div><div class="stat-label">SCANNED</div></div>
+      <div class="stat-box"><div class="stat-num" style="color:var(--red)" id="live-flagged">0</div><div class="stat-label">FLAGGED</div></div>
+      <div class="stat-box" style="display:flex; align-items:center; gap:8px;">
+        <div class="live-dot" id="live-dot"></div>
+        <div>
+          <div class="stat-num" style="font-size:13px;" id="live-status-text">IDLE</div>
+          <div class="stat-label">FEED STATUS</div>
+        </div>
+      </div>
+    </div>
+    <div id="live-feed" class="live-feed">
+      <div class="empty-state">Click "Start Monitoring" to simulate<br>a live incoming transaction feed.<br>Each one is auto-scanned as it arrives.</div>
+    </div>
+  </div>
+
+  <div class="panel">
+    <div class="panel-label">// ALERT LOG</div>
+    <div id="alert-log" style="display:flex; flex-direction:column; gap:8px; max-height:600px; overflow-y:auto;">
+      <div class="empty-state">High and critical risk<br>transactions will appear here</div>
+    </div>
+  </div>
+</div>
+
+<!-- ============ HISTORY VIEW ============ -->
+<div id="tab-history" class="hidden">
+  <div class="panel" style="margin-bottom:20px;">
+    <div class="panel-label">// SCAN HISTORY SUMMARY</div>
+    <div class="batch-summary" id="history-summary">
+      <div class="empty-state">Loading summary…</div>
+    </div>
+  </div>
+
+  <div class="panel">
+    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:14px; flex-wrap:wrap; gap:10px;">
+      <div class="panel-label" style="margin-bottom:0;">// PERSISTED SCAN LOG (from database)</div>
+      <div style="display:flex; gap:8px; align-items:center;">
+        <select id="history-source-filter" onchange="loadHistory()">
+          <option value="">ALL SOURCES</option>
+          <option value="single">SINGLE SCAN</option>
+          <option value="batch">BATCH UPLOAD</option>
+          <option value="simulated">SIMULATED FEED</option>
+          <option value="plaid">PLAID (REAL)</option>
+        </select>
+        <select id="history-risk-filter" onchange="loadHistory()">
+          <option value="">ALL RISK LEVELS</option>
+          <option value="low">LOW</option>
+          <option value="medium">MEDIUM</option>
+          <option value="high">HIGH</option>
+          <option value="critical">CRITICAL</option>
+        </select>
+        <button style="width:auto; padding:8px 16px;" onclick="loadHistory()">↻ REFRESH</button>
+      </div>
+    </div>
+    <div style="max-height:520px; overflow-y:auto;">
+      <table>
+        <thead>
+          <tr><th>TIME</th><th>SOURCE</th><th>ID / MERCHANT</th><th>AMOUNT</th><th>RISK</th><th>PROBABILITY</th></tr>
+        </thead>
+        <tbody id="history-table-body"></tbody>
+      </table>
+    </div>
+    <div id="history-empty" class="empty-state hidden">No scans logged yet.<br>Run a scan or start the live monitor to populate history.</div>
+  </div>
+</div>
+
+<!-- ============ REVIEW QUEUE VIEW ============ -->
+<div id="tab-review" class="hidden">
+  <div class="panel" style="margin-bottom:20px;">
+    <div class="panel-label">// REVIEW QUEUE STATS</div>
+    <div class="batch-summary" id="review-stats"></div>
+  </div>
+  <div class="panel">
+    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:14px;">
+      <div class="panel-label" style="margin-bottom:0;">// PENDING REVIEW — HIGH RISK ONLY</div>
+      <button style="width:auto; padding:8px 16px;" onclick="loadReviewQueue()">↻ REFRESH</button>
+    </div>
+    <div id="review-queue-list" style="display:flex; flex-direction:column; gap:10px;"></div>
+    <div id="review-empty" class="empty-state hidden">
+      No transactions pending review.<br>
+      Critical risk is auto-blocked, low/medium is auto-approved —<br>
+      only ambiguous high-risk cases land here.
+    </div>
+  </div>
+</div>
+
+<script>
+const API_BASE = "http://localhost:8000";
+
+/* =========================================================
+   FRAUD ALERT — full-screen red flash
+   ========================================================= */
+function triggerFraudAlert(){
+  const overlay = document.getElementById("fraud-alert-overlay");
+  document.body.classList.remove("fraud-flash");
+  overlay.classList.remove("active");
+  void document.body.offsetWidth;
+  document.body.classList.add("fraud-flash");
+  overlay.classList.add("active");
+  setTimeout(() => {
+    document.body.classList.remove("fraud-flash");
+    overlay.classList.remove("active");
+  }, 1100);
+}
+
+/* =========================================================
+   BOOT SEQUENCE
+   ========================================================= */
+const BOOT_LINES = [
+  "INITIALIZING J.A.R.V.I.S. CORE…",
+  "LOADING FRAUD DETECTION MODEL…",
+  "CALIBRATING RISK ASSESSMENT ENGINE…",
+  "ESTABLISHING BACKEND UPLINK…",
+  "SYNCING VOICE INTERFACE…",
+  "ALL SYSTEMS NOMINAL."
+];
+
+function runBootSequence(){
+  const logEl = document.getElementById("boot-log");
+  const pctEl = document.getElementById("boot-pct");
+  const ring = document.getElementById("boot-ring-progress");
+  const CIRC = 565;
+  const totalDuration = 2400;
+  const stepDelay = totalDuration / BOOT_LINES.length;
+
+  BOOT_LINES.forEach((text, i) => {
+    setTimeout(() => {
+      const pct = Math.round(((i + 1) / BOOT_LINES.length) * 100);
+      pctEl.textContent = pct + "%";
+      ring.style.strokeDashoffset = CIRC - (CIRC * pct / 100);
+
+      const line = document.createElement("div");
+      line.className = "line" + (i === BOOT_LINES.length - 1 ? " ok" : "");
+      line.textContent = (i === BOOT_LINES.length - 1 ? "✓ " : "▸ ") + text;
+      logEl.appendChild(line);
+    }, i * stepDelay);
+  });
+
+  setTimeout(finishBoot, totalDuration + 500);
+}
+
+function finishBoot(){
+  const screen = document.getElementById("boot-screen");
+  if(!screen || screen.classList.contains("fade-out")) return;
+  screen.classList.add("fade-out");
+  setTimeout(() => screen.remove(), 650);
+}
+
+function skipBoot(){ finishBoot(); }
+
+runBootSequence();
+
+const CIRC = 553; // 2 * PI * 88
+
+// ---- Tabs ----
+document.querySelectorAll(".tab").forEach(tab => {
+  tab.addEventListener("click", () => switchTab(tab.dataset.tab));
+});
+
+function switchTab(name){
+  document.querySelectorAll(".tab").forEach(t => t.classList.toggle("active", t.dataset.tab === name));
+  document.getElementById("tab-single").classList.toggle("hidden", name !== "single");
+  document.getElementById("tab-batch").classList.toggle("hidden", name !== "batch");
+  document.getElementById("batch-table-panel").classList.toggle("hidden", name !== "batch");
+  document.getElementById("tab-live").classList.toggle("hidden", name !== "live");
+  document.getElementById("tab-history").classList.toggle("hidden", name !== "history");
+  document.getElementById("tab-review").classList.toggle("hidden", name !== "review");
+  if(name === "history") loadHistory();
+  if(name === "review") loadReviewQueue();
+}
+
+// ---- Health check ----
+async function checkHealth(){
+  try{
+    const res = await fetch(`${API_BASE}/health`);
+    if(res.ok){
+      document.getElementById("api-status").textContent = "SYSTEM ONLINE";
+    } else {
+      throw new Error();
+    }
+  } catch(e){
+    document.getElementById("api-status").textContent = "BACKEND OFFLINE";
+  }
+}
+checkHealth();
+
+function riskColor(level){
+  return {low:"#4fe38a", medium:"#ffb547", high:"#ff8a4e", critical:"#ff4e4e"}[level] || "#4fe3e0";
+}
+
+function updateRing(prob, level){
+  const offset = CIRC - (CIRC * prob);
+  const ring = document.getElementById("ring-fill");
+  ring.style.strokeDashoffset = offset;
+  ring.style.stroke = riskColor(level);
+  document.getElementById("hud-pct").textContent = (prob * 100).toFixed(1) + "%";
+  document.getElementById("hud-pct").style.color = riskColor(level);
+  document.getElementById("hud-pct").style.textShadow = `0 0 18px ${riskColor(level)}`;
+  const badge = document.getElementById("risk-badge");
+  badge.textContent = level.toUpperCase() + " RISK";
+  badge.style.color = riskColor(level);
+  if(level === "high" || level === "critical"){ triggerFraudAlert(); }
+}
+
+function renderFactors(factors){
+  const container = document.getElementById("factors-container");
+  container.innerHTML = "";
+  factors.forEach(f => {
+    const pushesUp = f.impact > 0;
+    const magnitude = Math.min(Math.abs(f.impact) * 100, 100);
+    const div = document.createElement("div");
+    div.className = "factor";
+    div.innerHTML = `
+      <div class="factor-top">
+        <span class="factor-name">${f.feature.replaceAll("_"," ").toUpperCase()}</span>
+        <span class="factor-val">${typeof f.value === "number" ? f.value.toFixed(2) : f.value}</span>
+      </div>
+      <div class="factor-track">
+        <div class="factor-fill ${pushesUp ? "fill-up" : "fill-down"}" style="width:${magnitude}%"></div>
+      </div>`;
+    container.appendChild(div);
+  });
+}
+
+function getSingleFormPayload(){
+  return {
+    transaction_id: "MANUAL-SCAN",
+    transaction_amount: parseFloat(document.getElementById("f_amount").value) || 0,
+    transaction_hour: parseInt(document.getElementById("f_hour").value) || 0,
+    day_of_week: parseInt(document.getElementById("f_day").value),
+    ratio_to_median_purchase_price: parseFloat(document.getElementById("f_ratio").value) || 0,
+    repeat_retailer: parseInt(document.getElementById("f_repeat").value),
+    online_order: parseInt(document.getElementById("f_online").value),
+  };
+}
+
+async function scanTransaction(announce){
+  const btn = document.getElementById("scan-btn");
+  const errBox = document.getElementById("single-error");
+  errBox.classList.add("hidden");
+  btn.disabled = true;
+  btn.textContent = "▸ SCANNING…";
+
+  const payload = getSingleFormPayload();
+
+  try{
+    const res = await fetch(`${API_BASE}/predict`, {
+      method: "POST",
+      headers: {"Content-Type": "application/json"},
+      body: JSON.stringify(payload)
+    });
+    if(!res.ok) throw new Error(`Server returned ${res.status}`);
+    const data = await res.json();
+    updateRing(data.fraud_probability, data.risk_level);
+    renderFactors(data.top_factors);
+    if(announce){
+      speak(`Scan complete. Fraud probability ${(data.fraud_probability*100).toFixed(0)} percent. Risk level: ${data.risk_level}.`);
+    }
+  } catch(e){
+    errBox.textContent = "⚠ Cannot reach backend. Is uvicorn running on localhost:8000?";
+    errBox.classList.remove("hidden");
+  } finally {
+    btn.disabled = false;
+    btn.textContent = "▸ RUN FRAUD SCAN";
+  }
+}
+
+// ---- Auto-scan on input change (debounced) ----
+let autoScanTimer = null;
+function scheduleAutoScan(){
+  clearTimeout(autoScanTimer);
+  autoScanTimer = setTimeout(() => scanTransaction(false), 700);
+}
+["f_amount","f_ratio","f_hour","f_day","f_repeat","f_online"]
+  .forEach(id => {
+    const el = document.getElementById(id);
+    el.addEventListener("input", scheduleAutoScan);
+    el.addEventListener("change", scheduleAutoScan);
+  });
+// Run an initial scan once the page loads so the ring isn't empty
+window.addEventListener("load", () => setTimeout(() => scanTransaction(false), 600));
+
+// ---- Batch upload ----
+async function handleUpload(event){
+  const file = event.target.files[0];
+  if(!file) return;
+  const errBox = document.getElementById("batch-error");
+  errBox.classList.add("hidden");
+
+  const formData = new FormData();
+  formData.append("file", file);
+
+  try{
+    const res = await fetch(`${API_BASE}/predict/upload`, { method:"POST", body: formData });
+    if(!res.ok){
+      const errData = await res.json().catch(()=>({detail:"Unknown error"}));
+      throw new Error(errData.detail || `Server returned ${res.status}`);
+    }
+    const data = await res.json();
+    renderBatchSummary(data.summary);
+    renderBatchTable(data.results);
+  } catch(e){
+    errBox.textContent = "⚠ " + e.message;
+    errBox.classList.remove("hidden");
+  }
+}
+
+function renderBatchSummary(summary){
+  const container = document.getElementById("batch-summary-container");
+  container.innerHTML = `
+    <div class="batch-summary">
+      <div class="stat-box"><div class="stat-num">${summary.total}</div><div class="stat-label">TOTAL SCANNED</div></div>
+      <div class="stat-box"><div class="stat-num" style="color:var(--red)">${summary.flagged}</div><div class="stat-label">FLAGGED</div></div>
+      <div class="stat-box"><div class="stat-num">${(summary.flagged_rate*100).toFixed(1)}%</div><div class="stat-label">FLAG RATE</div></div>
+      <div class="stat-box"><div class="stat-num">${(summary.avg_probability*100).toFixed(1)}%</div><div class="stat-label">AVG RISK</div></div>
+    </div>`;
+}
+
+function renderBatchTable(results){
+  const panel = document.getElementById("batch-table-panel");
+  panel.classList.remove("hidden");
+  const body = document.getElementById("batch-table-body");
+  body.innerHTML = "";
+  results.slice(0, 500).forEach(r => {
+    const tr = document.createElement("tr");
+    if(r.is_fraud) tr.classList.add("flagged");
+    tr.innerHTML = `
+      <td>${r.transaction_id ?? "—"}</td>
+      <td>—</td>
+      <td>—</td>
+      <td><span class="tag" style="color:${riskColor(r.risk_level)}">${r.risk_level.toUpperCase()}</span></td>
+      <td>${(r.fraud_probability*100).toFixed(1)}%</td>`;
+    body.appendChild(tr);
+  });
+}
+
+/* =========================================================
+   VOICE ENGINE — text-to-speech + voice commands
+   Uses the browser's built-in Web Speech API.
+   Best support: Chrome, Edge, Safari. Firefox has limited support.
+   ========================================================= */
+let isMuted = false;
+let isListening = false;
+let recognition = null;
+
+// Voice preferences — persisted in localStorage so your choice sticks between sessions
+let voicePrefs = JSON.parse(localStorage.getItem("jarvisVoicePrefs") || "{}");
+let selectedVoiceURI = voicePrefs.voiceURI || null;
+let voiceRate = voicePrefs.rate ?? 1.02;
+let voicePitch = voicePrefs.pitch ?? 0.85;
+
+function saveVoicePrefs(){
+  localStorage.setItem("jarvisVoicePrefs", JSON.stringify({
+    voiceURI: selectedVoiceURI, rate: voiceRate, pitch: voicePitch
+  }));
+}
+
+function populateVoiceList(){
+  const select = document.getElementById("voice-select");
+  const voices = window.speechSynthesis.getVoices();
+  if(!voices.length) return; // will retry via onvoiceschanged
+
+  // English voices first, since command parsing assumes en-US/en-GB
+  const sorted = [...voices].sort((a, b) => {
+    const aEn = a.lang.startsWith("en") ? 0 : 1;
+    const bEn = b.lang.startsWith("en") ? 0 : 1;
+    return aEn - bEn || a.name.localeCompare(b.name);
+  });
+
+  select.innerHTML = "";
+  sorted.forEach(v => {
+    const opt = document.createElement("option");
+    opt.value = v.voiceURI;
+    opt.textContent = `${v.name} (${v.lang})`;
+    if(v.voiceURI === selectedVoiceURI) opt.selected = true;
+    select.appendChild(opt);
+  });
+
+  // If nothing was previously selected, try to default to a deep/robotic-leaning voice
+  if(!selectedVoiceURI){
+    const preferred = sorted.find(v => /Daniel|Google UK English Male|Alex|Fred|Arthur/i.test(v.name));
+    if(preferred){
+      selectedVoiceURI = preferred.voiceURI;
+      select.value = selectedVoiceURI;
+      saveVoicePrefs();
+    }
+  }
+}
+
+if("speechSynthesis" in window){
+  populateVoiceList();
+  window.speechSynthesis.onvoiceschanged = populateVoiceList; // Chrome loads voices async
+}
+
+document.getElementById("voice-select").addEventListener("change", (e) => {
+  selectedVoiceURI = e.target.value;
+  saveVoicePrefs();
+});
+
+const rateSlider = document.getElementById("rate-slider");
+const pitchSlider = document.getElementById("pitch-slider");
+rateSlider.value = voiceRate;
+pitchSlider.value = voicePitch;
+document.getElementById("rate-val").textContent = voiceRate.toFixed(2);
+document.getElementById("pitch-val").textContent = voicePitch.toFixed(2);
+
+rateSlider.addEventListener("input", (e) => {
+  voiceRate = parseFloat(e.target.value);
+  document.getElementById("rate-val").textContent = voiceRate.toFixed(2);
+  saveVoicePrefs();
+});
+pitchSlider.addEventListener("input", (e) => {
+  voicePitch = parseFloat(e.target.value);
+  document.getElementById("pitch-val").textContent = voicePitch.toFixed(2);
+  saveVoicePrefs();
+});
+
+function toggleVoicePanel(){
+  document.getElementById("voice-panel").classList.toggle("hidden");
+}
+
+function speak(text){
+  if(isMuted || !("speechSynthesis" in window)) return;
+  window.speechSynthesis.cancel(); // don't stack overlapping speech
+  const utter = new SpeechSynthesisUtterance(text);
+  utter.rate = voiceRate;
+  utter.pitch = voicePitch;
+  utter.volume = 1;
+  const voices = window.speechSynthesis.getVoices();
+  const chosen = voices.find(v => v.voiceURI === selectedVoiceURI);
+  if(chosen) utter.voice = chosen;
+  window.speechSynthesis.speak(utter);
+}
+
+function toggleMute(){
+  isMuted = !isMuted;
+  const btn = document.getElementById("mute-btn");
+  btn.textContent = isMuted ? "🔇" : "🔊";
+  btn.classList.toggle("muted", isMuted);
+  if(isMuted) window.speechSynthesis.cancel();
+}
+
+function setupVoiceRecognition(){
+  const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if(!SpeechRecognition){
+    document.getElementById("voice-caption").textContent = "VOICE COMMANDS NOT SUPPORTED IN THIS BROWSER";
+    document.getElementById("mic-btn").disabled = true;
+    document.getElementById("mic-btn").style.opacity = 0.3;
+    return;
+  }
+  recognition = new SpeechRecognition();
+  recognition.continuous = true;
+  recognition.interimResults = false;
+  recognition.lang = "en-US";
+
+  recognition.onresult = (event) => {
+    const transcript = event.results[event.results.length - 1][0].transcript.trim().toLowerCase();
+    document.getElementById("voice-caption").textContent = `HEARD: "${transcript}"`;
+    handleVoiceCommand(transcript);
+  };
+
+  recognition.onerror = (e) => {
+    if(e.error === "no-speech") return; // ignore silence timeouts
+    document.getElementById("voice-caption").textContent = "MIC ERROR — CLICK TO RETRY";
+  };
+
+  recognition.onend = () => {
+    if(isListening){
+      // browsers auto-stop after a period of silence — restart if still toggled on
+      try{ recognition.start(); } catch(e){}
+    }
+  };
+}
+
+function toggleListening(){
+  if(!recognition){ setupVoiceRecognition(); if(!recognition) return; }
+  isListening = !isListening;
+  const btn = document.getElementById("mic-btn");
+  const caption = document.getElementById("voice-caption");
+  if(isListening){
+    try{ recognition.start(); } catch(e){}
+    btn.classList.add("listening");
+    caption.textContent = 'LISTENING — try "run scan" or "start monitor"';
+    caption.classList.add("active");
+    speak("Voice control activated.");
+  } else {
+    recognition.stop();
+    btn.classList.remove("listening");
+    caption.textContent = 'SAY "JARVIS" TO ACTIVATE';
+    caption.classList.remove("active");
+  }
+}
+
+function handleVoiceCommand(transcript){
+  if(/run scan|scan transaction|check transaction/.test(transcript)){
+    switchTab("single");
+    scanTransaction(true);
+  } else if(/start monitor|begin monitor|start feed/.test(transcript)){
+    switchTab("live");
+    if(!liveMonitorActive) toggleLiveMonitor();
+  } else if(/stop monitor|end monitor|stop feed/.test(transcript)){
+    if(liveMonitorActive) toggleLiveMonitor();
+  } else if(/mute|quiet|silence/.test(transcript)){
+    if(!isMuted) toggleMute();
+  } else if(/unmute|speak up/.test(transcript)){
+    if(isMuted) toggleMute();
+  } else if(/upload|batch/.test(transcript)){
+    switchTab("batch");
+  } else if(/history|show log|past scans/.test(transcript)){
+    switchTab("history");
+  } else if(/hello|hey jarvis|jarvis/.test(transcript)){
+    speak("Yes? I'm listening.");
+  }
+}
+
+/* =========================================================
+   LIVE MONITOR — two modes:
+   1) SIMULATED — generates plausible transactions client-side
+   2) PLAID — connects a real (Sandbox) bank account via Plaid Link
+      and polls /plaid/transactions for genuinely real transaction data
+   ========================================================= */
+let liveMonitorActive = false;
+let liveMonitorTimer = null;
+let liveStats = { total: 0, flagged: 0 };
+let feedSource = "simulated"; // "simulated" | "plaid"
+let plaidItemKey = null;
+let plaidHandler = null;
+
+function setFeedSource(source){
+  feedSource = source;
+  document.getElementById("source-sim-btn").classList.toggle("active", source === "simulated");
+  document.getElementById("source-plaid-btn").classList.toggle("active", source === "plaid");
+  document.getElementById("live-panel-label").textContent =
+    source === "simulated" ? "// SIMULATED REAL-TIME TRANSACTION FEED" : "// LIVE FEED — REAL BANK TRANSACTIONS (PLAID SANDBOX)";
+  document.getElementById("plaid-connect-box").classList.toggle("hidden", source !== "plaid");
+
+  // stop any active monitoring when switching source, to avoid mixing data
+  if(liveMonitorActive) toggleLiveMonitor();
+
+  if(source === "plaid") checkPlaidStatus();
+}
+
+async function checkPlaidStatus(){
+  try{
+    const res = await fetch(`${API_BASE}/plaid/status`);
+    const data = await res.json();
+    document.getElementById("plaid-not-configured").classList.toggle("hidden", data.configured);
+    document.getElementById("plaid-connect-ready").classList.toggle("hidden", !data.configured || !!plaidItemKey);
+  } catch(e){
+    document.getElementById("plaid-not-configured").classList.remove("hidden");
+    document.getElementById("plaid-connect-ready").classList.add("hidden");
+  }
+}
+
+async function launchPlaidLink(){
+  const btn = document.getElementById("plaid-connect-btn");
+  btn.disabled = true;
+  btn.textContent = "CONNECTING…";
+  try{
+    const res = await fetch(`${API_BASE}/plaid/link-token`, { method: "POST" });
+    if(!res.ok) throw new Error("Could not create link token");
+    const { link_token } = await res.json();
+
+    plaidHandler = Plaid.create({
+      token: link_token,
+      onSuccess: async (public_token) => {
+        const exRes = await fetch(`${API_BASE}/plaid/exchange-token`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ public_token })
+        });
+        const exData = await exRes.json();
+        plaidItemKey = exData.item_key;
+        document.getElementById("plaid-connect-ready").classList.add("hidden");
+        document.getElementById("plaid-connected-status").classList.remove("hidden");
+        speak("Bank account connected. Ready to monitor real transactions.");
+      },
+      onExit: (err) => {
+        btn.disabled = false;
+        btn.textContent = "🏦 CONNECT BANK ACCOUNT";
+      },
+    });
+    plaidHandler.open();
+  } catch(e){
+    btn.disabled = false;
+    btn.textContent = "🏦 CONNECT BANK ACCOUNT";
+    alert("Couldn't start Plaid Link: " + e.message);
+  }
+}
+
+function randomTransaction(){
+  // ~15% chance of generating a "suspicious-looking" transaction
+  const suspicious = Math.random() < 0.15;
+  const rand = (min, max) => Math.random() * (max - min) + min;
+  const pick = (arr) => arr[Math.floor(Math.random() * arr.length)];
+
+  if(suspicious){
+    return {
+      transaction_id: "TXN" + Math.floor(100000 + Math.random()*900000),
+      transaction_amount: rand(150, 700),
+      transaction_hour: pick([0,1,2,3,4,23]),
+      day_of_week: pick([0,1,2,3,4,5,6]),
+      ratio_to_median_purchase_price: rand(2.5, 7),
+      repeat_retailer: pick([0,0,1]),
+      online_order: pick([1,1,0]),
+    };
+  }
+  return {
+    transaction_id: "TXN" + Math.floor(100000 + Math.random()*900000),
+    transaction_amount: rand(5, 150),
+    transaction_hour: pick([9,10,11,12,13,14,15,16,17,18,19,20]),
+    day_of_week: pick([0,1,2,3,4,5,6]),
+    ratio_to_median_purchase_price: rand(0.3, 1.8),
+    repeat_retailer: pick([1,1,0]),
+    online_order: pick([0,1]),
+  };
+}
+
+function toggleLiveMonitor(){
+  if(feedSource === "plaid" && !plaidItemKey){
+    alert("Connect a bank account first.");
+    return;
+  }
+
+  liveMonitorActive = !liveMonitorActive;
+  const btn = document.getElementById("live-toggle-btn");
+  const dot = document.getElementById("live-dot");
+  const statusText = document.getElementById("live-status-text");
+
+  if(liveMonitorActive){
+    btn.textContent = "■ STOP MONITORING";
+    dot.classList.add("on");
+    statusText.textContent = feedSource === "plaid" ? "LIVE (REAL)" : "LIVE";
+    document.getElementById("live-feed").innerHTML = "";
+    speak(feedSource === "plaid" ? "Monitoring real transactions." : "Live monitoring started.");
+    runLiveTick(); // fire one immediately
+    const interval = feedSource === "plaid" ? 5000 : 2800; // real feed polls less aggressively
+    liveMonitorTimer = setInterval(runLiveTick, interval);
+  } else {
+    btn.textContent = "▸ START MONITORING";
+    dot.classList.remove("on");
+    statusText.textContent = "IDLE";
+    clearInterval(liveMonitorTimer);
+    speak("Monitoring stopped.");
+  }
+}
+
+async function runLiveTick(){
+  if(feedSource === "plaid"){
+    await runPlaidTick();
+  } else {
+    await runSimulatedTick();
+  }
+}
+
+async function runSimulatedTick(){
+  const txn = randomTransaction();
+  try{
+    const res = await fetch(`${API_BASE}/predict?source=simulated`, {
+      method: "POST",
+      headers: {"Content-Type": "application/json"},
+      body: JSON.stringify(txn)
+    });
+    if(!res.ok) return;
+    const data = await res.json();
+    registerLiveResult(txn, data);
+  } catch(e){
+    // backend offline — silently skip this tick
+  }
+}
+
+async function runPlaidTick(){
+  try{
+    const res = await fetch(`${API_BASE}/plaid/transactions?item_key=${encodeURIComponent(plaidItemKey)}`);
+    if(!res.ok) return;
+    const data = await res.json();
+    // /plaid/transactions can return multiple new transactions per poll
+    data.results.forEach(result => {
+      const txn = { transaction_id: result.transaction_id, transaction_amount: null };
+      registerLiveResult(txn, result, result.merchant_name);
+    });
+  } catch(e){
+    // backend or Plaid offline — silently skip this tick
+  }
+}
+
+function registerLiveResult(txn, data, merchantName){
+  liveStats.total++;
+  if(data.is_fraud) liveStats.flagged++;
+  document.getElementById("live-total").textContent = liveStats.total;
+  document.getElementById("live-flagged").textContent = liveStats.flagged;
+  addFeedItem(txn, data, merchantName);
+  if(data.risk_level === "high" || data.risk_level === "critical"){
+    triggerFraudAlert();
+    addAlertItem(txn, data);
+    const label = merchantName ? ` at ${merchantName}` : "";
+    speak(`Alert. ${data.risk_level} risk transaction detected${label}. Probability ${(data.fraud_probability*100).toFixed(0)} percent.`);
+  }
+}
+
+function addFeedItem(txn, data, merchantName){
+  const feed = document.getElementById("live-feed");
+  const item = document.createElement("div");
+  item.className = "feed-item" + (data.is_fraud ? " flagged" : "");
+  const amountLabel = typeof txn.transaction_amount === "number"
+    ? `£${txn.transaction_amount.toFixed(2)}`
+    : (merchantName || "—");
+  const timeLabel = typeof txn.transaction_hour === "number" ? `${txn.transaction_hour}:00` : (data.date || "");
+  item.innerHTML = `
+    <div class="feed-left">
+      <span class="feed-id">${txn.transaction_id}</span>
+      <span class="feed-meta">${amountLabel} · ${timeLabel} · <span style="color:${riskColor(data.risk_level)}">${data.risk_level.toUpperCase()}</span></span>
+    </div>
+    <div class="feed-prob" style="color:${riskColor(data.risk_level)}">${(data.fraud_probability*100).toFixed(0)}%</div>`;
+  feed.prepend(item);
+  while(feed.children.length > 30) feed.removeChild(feed.lastChild);
+}
+
+function addAlertItem(txn, data){
+  const log = document.getElementById("alert-log");
+  const empty = log.querySelector(".empty-state");
+  if(empty) empty.remove();
+  const item = document.createElement("div");
+  item.className = "feed-item flagged";
+  const topFactor = data.top_factors[0];
+  item.innerHTML = `
+    <div class="feed-left">
+      <span class="feed-id" style="color:var(--red)">⚠ ${txn.transaction_id}</span>
+      <span class="feed-meta">Top factor: ${topFactor ? topFactor.feature.replaceAll("_"," ") : "—"}</span>
+    </div>
+    <div class="feed-prob" style="color:var(--red)">${(data.fraud_probability*100).toFixed(0)}%</div>`;
+  log.prepend(item);
+  while(log.children.length > 20) log.removeChild(log.lastChild);
+}
+
+/* =========================================================
+   HISTORY — browses the persisted scan log from the SQLite database
+   ========================================================= */
+async function loadHistory(){
+  const sourceFilter = document.getElementById("history-source-filter").value;
+  const riskFilter = document.getElementById("history-risk-filter").value;
+
+  try{
+    const params = new URLSearchParams({ limit: "150" });
+    if(sourceFilter) params.set("source", sourceFilter);
+    if(riskFilter) params.set("risk_level", riskFilter);
+
+    const [historyRes, summaryRes] = await Promise.all([
+      fetch(`${API_BASE}/history?${params.toString()}`),
+      fetch(`${API_BASE}/history/summary`)
+    ]);
+    if(!historyRes.ok || !summaryRes.ok) throw new Error("Backend unreachable");
+
+    const historyData = await historyRes.json();
+    const summaryData = await summaryRes.json();
+
+    renderHistorySummary(summaryData);
+    renderHistoryTable(historyData.results);
+  } catch(e){
+    document.getElementById("history-summary").innerHTML =
+      `<div class="empty-state">⚠ Cannot reach backend. Is uvicorn running on localhost:8000?</div>`;
+  }
+}
+
+function renderHistorySummary(summary){
+  const container = document.getElementById("history-summary");
+  if(!summary.total){
+    container.innerHTML = `<div class="empty-state">No scans logged yet.</div>`;
+    return;
+  }
+  container.innerHTML = `
+    <div class="stat-box"><div class="stat-num">${summary.total}</div><div class="stat-label">TOTAL SCANS</div></div>
+    <div class="stat-box"><div class="stat-num" style="color:var(--red)">${summary.flagged}</div><div class="stat-label">FLAGGED</div></div>
+    <div class="stat-box"><div class="stat-num">${(summary.flagged_rate*100).toFixed(1)}%</div><div class="stat-label">FLAG RATE</div></div>
+    <div class="stat-box"><div class="stat-num">${(summary.avg_probability*100).toFixed(1)}%</div><div class="stat-label">AVG RISK</div></div>
+  `;
+}
+
+function renderHistoryTable(results){
+  const body = document.getElementById("history-table-body");
+  const empty = document.getElementById("history-empty");
+  body.innerHTML = "";
+
+  if(!results.length){
+    empty.classList.remove("hidden");
+    return;
+  }
+  empty.classList.add("hidden");
+
+  results.forEach(r => {
+    const tr = document.createElement("tr");
+    if(r.is_fraud) tr.classList.add("flagged");
+    const time = new Date(r.scanned_at + "Z").toLocaleString(undefined, {
+      month: "short", day: "numeric", hour: "2-digit", minute: "2-digit"
+    });
+    const idLabel = r.merchant_name || r.transaction_id || "—";
+    const amountLabel = typeof r.transaction_amount === "number" ? `£${r.transaction_amount.toFixed(2)}` : "—";
+    tr.innerHTML = `
+      <td>${time}</td>
+      <td><span class="tag">${r.source.toUpperCase()}</span></td>
+      <td>${idLabel}</td>
+      <td>${amountLabel}</td>
+      <td><span class="tag" style="color:${riskColor(r.risk_level)}">${r.risk_level.toUpperCase()}</span></td>
+      <td>${(r.fraud_probability*100).toFixed(1)}%</td>`;
+    body.appendChild(tr);
+  });
+}
+
+/* =========================================================
+   REVIEW QUEUE — only 'high' risk transactions land here.
+   Critical is auto-blocked, low/medium is auto-approved —
+   this is the tiered logic that keeps a human review queue
+   scalable even with millions of transactions.
+   ========================================================= */
+async function loadReviewQueue(){
+  try{
+    const [queueRes, statsRes] = await Promise.all([
+      fetch(`${API_BASE}/review-queue`),
+      fetch(`${API_BASE}/review-queue/stats`)
+    ]);
+    const queueData = await queueRes.json();
+    const statsData = await statsRes.json();
+    renderReviewStats(statsData);
+    renderReviewQueue(queueData.results);
+  } catch(e){
+    document.getElementById("review-queue-list").innerHTML = `<div class="empty-state">⚠ Cannot reach backend.</div>`;
+  }
+}
+
+function renderReviewStats(stats){
+  const precisionLabel = stats.analyst_precision === null ? "—" : (stats.analyst_precision * 100).toFixed(1) + "%";
+  document.getElementById("review-stats").innerHTML = `
+    <div class="stat-box"><div class="stat-num">${stats.pending_review}</div><div class="stat-label">PENDING</div></div>
+    <div class="stat-box"><div class="stat-num" style="color:var(--red)">${stats.auto_blocked}</div><div class="stat-label">AUTO-BLOCKED</div></div>
+    <div class="stat-box"><div class="stat-num">${stats.auto_approved}</div><div class="stat-label">AUTO-APPROVED</div></div>
+    <div class="stat-box"><div class="stat-num" style="color:#4fe38a">${precisionLabel}</div><div class="stat-label">ANALYST PRECISION</div></div>
+  `;
+}
+
+function renderReviewQueue(results){
+  const list = document.getElementById("review-queue-list");
+  const empty = document.getElementById("review-empty");
+  list.innerHTML = "";
+  if(!results.length){ empty.classList.remove("hidden"); return; }
+  empty.classList.add("hidden");
+
+  results.forEach(r => {
+    const card = document.createElement("div");
+    card.className = "feed-item flagged";
+    card.style.flexDirection = "column";
+    card.style.alignItems = "stretch";
+    card.style.gap = "10px";
+    const topFactor = r.top_factors && r.top_factors[0];
+    card.innerHTML = `
+      <div style="display:flex; justify-content:space-between;">
+        <span class="feed-id">${r.merchant_name || r.transaction_id}</span>
+        <span class="feed-prob" style="color:var(--red)">${(r.fraud_probability*100).toFixed(0)}%</span>
+      </div>
+      <div class="feed-meta">Top factor: ${topFactor ? topFactor.feature.replaceAll("_"," ") : "—"} · £${(r.transaction_amount||0).toFixed(2)}</div>
+      <div style="display:flex; gap:8px;">
+        <button style="width:auto; flex:1; padding:8px; font-size:11px; border-color:var(--red); color:var(--red);"
+          onclick="submitDecision(${r.id}, 'confirmed_fraud', this)">✓ CONFIRM FRAUD</button>
+        <button style="width:auto; flex:1; padding:8px; font-size:11px;"
+          onclick="submitDecision(${r.id}, 'false_positive', this)">✕ FALSE POSITIVE</button>
+      </div>`;
+    list.appendChild(card);
+  });
+}
+
+async function submitDecision(scanId, decision, btnEl){
+  const card = btnEl.closest('.feed-item');
+  card.style.opacity = '0.4';
+  card.style.pointerEvents = 'none';
+  try{
+    await fetch(`${API_BASE}/review-queue/decide`, {
+      method: "POST",
+      headers: {"Content-Type": "application/json"},
+      body: JSON.stringify({ scan_id: scanId, decision })
+    });
+    loadReviewQueue();
+  } catch(e){
+    alert("Couldn't submit decision — is the backend running?");
+  }
+}
+</script>
+</body>
+</html>
